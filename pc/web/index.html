@@ -153,6 +153,9 @@ button.badge:hover { filter: brightness(1.25); }
 .prog .pct { text-align: right; color: var(--faint); font-size: 12px; }
 .sheet-foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; }
 .hint { font-size: 12px; color: var(--faint); }
+.bgopt { display: flex; align-items: flex-start; gap: 9px; padding: 10px 16px 0; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.bgopt + .panel-foot { border-top: 0; }
+.bgopt input { accent-color: var(--accent); width: 16px; height: 16px; margin: 1px 0 0; flex: none; }
 .scbtn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; font-weight: 600;
   font-size: 13px; background: rgba(255,119,0,.14); color: #ffa24d; border: 1px solid rgba(255,119,0,.45); }
 .scbtn:hover { background: rgba(255,119,0,.24); }
@@ -229,6 +232,8 @@ details.adv[open] summary { color: var(--text); margin-bottom: 10px; }
       <span class="spacer"></span>
       <button class="chip" id="clearBtn" data-t="clear"></button></h2>
     <div class="albums" id="albums"></div>
+    <label class="bgopt" id="bgOpt"><input type="checkbox" id="bgCheck">
+      <span><span data-t="bgOpt"></span><br><span class="hint" id="bgHint"></span></span></label>
     <div class="panel-foot">
       <div class="info" id="sendInfo"></div>
       <button class="btn primary big" id="qrBtn" disabled>
@@ -319,6 +324,9 @@ const I18N = {
     step1: "En la consola abre <b>Sound3DS &gt; Configuración &gt; Recibir desde el PC</b> (o la app Sound3DS QR).",
     step2: "Apunta la cámara a este código.",
     step3: "Las canciones quedan en <b>Sound3DS &gt; Local</b>, cada una en su álbum.",
+    bgOpt: "Preparar también para el modo segundo plano",
+    bgHint: n => `Para escucharlas mientras juegas (Sound3DS 1.0.0 o más nuevo). Se envían además de las canciones normales y ocupan unos 2,6 MB por minuto en la SD.` + (n ? ` ${n} .aac no se incluye${n == 1 ? "" : "n"}: conviértelas en la consola.` : ""),
+    bgTag: "segundo plano",
     waiting: "Esperando a la consola…", connected: "La consola está descargando",
     finished: n => `Listo: ${n} canción${n == 1 ? "" : "es"} enviada${n == 1 ? "" : "s"}`,
     sameWifi: "La consola y este PC deben estar en la misma red Wi-Fi.",
@@ -388,6 +396,9 @@ const I18N = {
     step1: "On the console open <b>Sound3DS &gt; Settings &gt; Receive from PC</b> (or the Sound3DS QR app).",
     step2: "Point the camera at this code.",
     step3: "Songs show up in <b>Sound3DS &gt; Local</b>, each in its album.",
+    bgOpt: "Also prepare for background mode",
+    bgHint: n => `To listen while you play (Sound3DS 1.0.0 or newer). Sent in addition to the normal songs; uses about 2.6 MB per minute on the SD card.` + (n ? ` ${n} .aac not included: convert ${n == 1 ? "it" : "them"} on the console.` : ""),
+    bgTag: "background",
     waiting: "Waiting for the console…", connected: "The console is downloading",
     finished: n => `Done: ${n} song${n == 1 ? "" : "s"} sent`,
     sameWifi: "The console and this PC must be on the same Wi-Fi network.",
@@ -611,6 +622,7 @@ function renderAlbums() {
   const total = songs.reduce((a, s) => a + (s.size || 0), 0);
   $("#sendCount").textContent = songs.length ? "· " + t("songs", songs.length) : "";
   $("#sendInfo").textContent = songs.length ? t("total", songs.length, fmtSize(total)) : "";
+  $("#bgHint").textContent = t("bgHint", songs.filter(s => /\.aac$/i.test(s.path)).length);
   $("#qrBtn").disabled = !songs.length;
   $("#clearBtn").style.visibility = songs.length ? "visible" : "hidden";
   if (!songs.length) {
@@ -742,6 +754,7 @@ async function poll() {
   const opts = state.ips.map(ip => `<option ${ip === state.ip ? "selected" : ""}>${ip}</option>`).join("");
   if (sel.dataset.v !== opts) { sel.innerHTML = opts; sel.dataset.v = opts; }
   sel.style.display = state.ips.length > 1 ? "" : "none";
+  $("#bgOpt").style.display = state.can_light ? "" : "none";
   if (modalOpen) renderProgress();
 }
 setInterval(poll, 1000);
@@ -755,7 +768,7 @@ $("#ipSel").onchange = async e => {
 async function makeQr() {
   $("#qrBtn").disabled = true;
   try {
-    const d = await post("/api/share", { songs });
+    const d = await post("/api/share", { songs, background: $("#bgCheck").checked });
     $("#qrBox").innerHTML = d.svg;
     $("#qrUrl").textContent = d.url;
     $("#progList").innerHTML = "";
@@ -766,6 +779,8 @@ async function makeQr() {
   $("#qrBtn").disabled = !songs.length;
 }
 $("#qrBtn").onclick = makeQr;
+$("#bgCheck").checked = localStorage.getItem("bg") === "1";
+$("#bgCheck").onchange = e => localStorage.setItem("bg", e.target.checked ? "1" : "0");
 $("#closeModal").onclick = () => { modalOpen = false; $("#modal").classList.remove("show"); };
 $("#stopBtn").onclick = async () => { await post("/api/service", { on: false }); modalOpen = false; $("#modal").classList.remove("show"); poll(); };
 
@@ -775,7 +790,7 @@ function renderProgress() {
   const active = items.some(i => i.state === "sending");
   const st = $("#qrStatus");
   st.classList.toggle("ok", items.length > 0 && done === items.length);
-  $("#qrStatusText").textContent = items.length && done === items.length ? t("finished", done)
+  $("#qrStatusText").textContent = items.length && done === items.length ? t("finished", items.filter(i => !i.light).length)
     : (active || state.list_reads ? t("connected") + (items.length ? ` · ${done}/${items.length}` : "") : t("waiting"));
   if (!state.list_reads && !active && !done) { $("#progList").innerHTML = ""; return; }
   $("#progList").innerHTML = items.map(i => {
@@ -784,7 +799,7 @@ function renderProgress() {
       : i.state === "sending" || i.state === "preparing" ? '<span class="spin"></span>'
       : i.state === "error" ? '<svg width="16" height="16" viewBox="0 0 24 24" stroke="var(--err)" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
       : '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="var(--faint)"/></svg>';
-    return `<div class="prog ${i.state}">${icon}<span class="n">${esc(i.name)}</span><span class="pct">${i.state === "pending" ? "" : pct + "%"}</span>
+    return `<div class="prog ${i.state}">${icon}<span class="n">${i.light ? esc(i.name.slice(0, -5)) + ` <span class="badge">${t("bgTag")}</span>` : esc(i.name)}</span><span class="pct">${i.state === "pending" ? "" : pct + "%"}</span>
       <span></span><div class="bar"><i style="width:${i.state === "done" ? 100 : pct}%"></i></div></div>`;
   }).join("");
 }

@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## [1.3.0] - en desarrollo
+
+### Sound3DS Share (PC)
+- **Preparar también para el modo segundo plano**: casilla (desmarcada) para enviar, junto con cada `.mp3` o `.flac`, una versión liviana que Sound3DS 1.0.0 usa para seguir tocando dentro de los juegos. El PC la convierte en segundos; una 2DS tarda mucho más. Ocupa unos 2,6 MB por minuto en la SD y no aparece en la biblioteca. Si la canción ya está en la consola, se envía solo la versión liviana. Los `.aac` se convierten en la consola.
+- Los nombres largos con tildes o letras japonesas ya no pierden la extensión en la consola.
+
 ## [1.2.1] - 2026-11-15
 
 ### Sound3DS Share (PC)

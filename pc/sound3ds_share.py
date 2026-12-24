@@ -32,6 +32,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from mutagen.flac import FLAC
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK
+from mutagen import File as MutagenFile
+import bg_prep
 import flac_prep
 from sc_account import ACCOUNT
 from bc_account import BC_ACCOUNT
@@ -46,7 +48,7 @@ except ImportError:  # sin Pillow las carátulas se envían tal cual
     HAVE_PIL = False
 
 APP_NAME = "Sound3DS Share"
-VERSION = "1.2.1"
+VERSION = "1.3.0"
 UI_PORT = 8764
 SHARE_PORT = 8765
 AUDIO_EXT = (".mp3", ".aac", ".flac")
@@ -254,7 +256,9 @@ def audio_range(path):
 
 def safe_name(s, limit=90):
     s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")
-    return s[:limit].rstrip(" .") or "cancion"
+    # La consola corta los nombres a 120 bytes: con letras japonesas o tildes son menos letras
+    s = s[:limit].encode()[:105].decode(errors="ignore")
+    return s.rstrip(" .") or "cancion"
 
 
 # ---------------------------------------------------------------------------
@@ -416,7 +420,7 @@ class Share:
             self.server.server_close()
             self.server = None
 
-    def publish(self, songs):
+    def publish(self, songs, background=False):
         items, used = [], set()
         for s in songs:
             path = s["path"]
@@ -448,6 +452,16 @@ class Share:
                 item.update(tag=tag, start=start, end=end)
             item["size"] = len(item["tag"]) + item["end"] - item["start"]
             items.append(item)
+        # Versiones para el segundo plano: al final, cuando la consola ya tiene las canciones
+        if background and bg_prep.can_convert():
+            for it in [i for i in items if i["name"].lower().endswith(bg_prep.SOURCE_EXT)]:
+                try:
+                    seconds = MutagenFile(it["path"]).info.length
+                except Exception:
+                    seconds = 240
+                items.append({"id": len(items), "name": it["name"] + bg_prep.LIGHT_EXT, "path": it["path"], "sent": 0,
+                              "state": "pending", "title": it["title"], "album": it["album"], "light": True,
+                              "tag": b"", "start": 0, "end": 0, "size": bg_prep.estimate(seconds)})
         with self.lock:
             self.items = items
             self.list_reads = 0
@@ -518,6 +532,9 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if not item:
             self.send_error(404)
             return
+        if item.get("light"):
+            self._send_light(item)
+            return
         if "ready" in item:
             item["state"] = "preparing"
             if not item["ready"].wait(FLAC_WAIT) or item["prep_error"]:
@@ -527,15 +544,34 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         name = item["name"].lower()
         mime = ("audio/mpeg" if name.endswith(".mp3") else "audio/flac" if name.endswith(".flac")
                 else "audio/x-mpegurl" if name.endswith(PLAYLIST_EXT) else "audio/aac")
-        self.send_response(200)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(item["size"]))
-        self.end_headers()
+        self._send_item(item, item["path"], mime)
+
+    def _send_light(self, item):
+        # Se convierte al pedirla (menos de un segundo por canción) y se borra al enviarla
+        item["state"], item["sent"] = "preparing", 0
+        try:
+            tmp = bg_prep.convert(item["path"])
+        except Exception as e:
+            item["state"] = "error"
+            print(f"No se pudo convertir {item['name']}: {e}", flush=True)
+            self.send_error(500)
+            return
+        try:
+            item["end"] = item["size"] = os.path.getsize(tmp)
+            self._send_item(item, tmp, "audio/wav")
+        finally:
+            os.remove(tmp)
+
+    def _send_item(self, item, path, mime):
         item["state"], item["sent"] = "sending", 0
         try:
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(item["size"]))
+            self.end_headers()
             self.wfile.write(item["tag"])
             item["sent"] = len(item["tag"])
-            with open(item["path"], "rb") as f:
+            with open(path, "rb") as f:
                 f.seek(item["start"])
                 left = item["end"] - item["start"]
                 while left > 0:
@@ -633,11 +669,11 @@ class UIHandler(BaseHTTPRequestHandler):
             App.bye_at = 0
             with SHARE.lock:
                 items = [{"id": it["id"], "name": it["name"], "size": it["size"], "sent": it["sent"],
-                          "state": it["state"]} for it in SHARE.items]
+                          "state": it["state"], "light": it.get("light", False)} for it in SHARE.items]
                 reads = SHARE.list_reads
             self._json({"on": SHARE.on, "ip": SHARE.ip, "ips": lan_ips(), "port": SHARE.port,
                         "url": SHARE.url(), "error": SHARE.error, "items": items, "list_reads": reads,
-                        "version": VERSION})
+                        "version": VERSION, "can_light": bg_prep.can_convert()})
         elif u.path == "/api/srv/state":
             st = SERVER.status()
             if st["state"] == "ready":
@@ -680,11 +716,11 @@ class UIHandler(BaseHTTPRequestHandler):
             self._json({"on": SHARE.on, "port": SHARE.port, "error": SHARE.error})
         elif u.path == "/api/share":
             data = json.loads(self._body() or b"{}")
-            items = SHARE.publish(data.get("songs", []))
+            items = SHARE.publish(data.get("songs", []), bool(data.get("background")))
             if not SHARE.start():
                 self._json({"error": "port"}, 500)
                 return
-            self._json({"url": SHARE.url(), "svg": qr_svg(SHARE.url()), "count": len(items),
+            self._json({"url": SHARE.url(), "svg": qr_svg(SHARE.url()), "count": sum(not i.get("light") for i in items),
                         "bytes": sum(i["size"] for i in items)})
         elif u.path == "/api/preload":
             paths, App.preload = App.preload, []
