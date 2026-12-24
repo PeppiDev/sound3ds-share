@@ -3,6 +3,7 @@
 ## [1.3.0] - en desarrollo
 
 ### Sound3DS Share (PC)
+- **Letras**: con cada canción se envía su letra como `.lrc`, si tiene una junto al archivo o guardada en sus etiquetas (antes se perdía al enviar). La casilla **Buscar las letras en internet** (desmarcada) busca en [LRCLIB](https://lrclib.net) las que falten o no tengan tiempos; envía a ese sitio el título, el artista, el álbum y la duración. Sirve también para canciones que ya están en la consola. Necesita Sound3DS 1.0.0; las versiones anteriores las ignoran.
 - **Preparar también para el modo segundo plano**: casilla (desmarcada) para enviar, junto con cada `.mp3` o `.flac`, una versión liviana que Sound3DS 1.0.0 usa para seguir tocando dentro de los juegos. El PC la convierte en segundos; una 2DS tarda mucho más. Ocupa unos 2,6 MB por minuto en la SD y no aparece en la biblioteca. Si la canción ya está en la consola, se envía solo la versión liviana. Los `.aac` se convierten en la consola.
 - Los nombres largos con tildes o letras japonesas ya no pierden la extensión en la consola.
 

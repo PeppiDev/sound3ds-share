@@ -28,6 +28,7 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from mutagen.flac import FLAC
@@ -35,6 +36,7 @@ from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK
 from mutagen import File as MutagenFile
 import bg_prep
 import flac_prep
+import lyrics
 from sc_account import ACCOUNT
 from bc_account import BC_ACCOUNT
 from subsonic_link import SERVER
@@ -70,6 +72,7 @@ def is_radio_playlist(path):
 
 def is_sendable(path):
     return path.lower().endswith(AUDIO_EXT) or is_radio_playlist(path)
+LYRICS_WAIT = 60         # segundos que espera por una letra que aún se busca
 FLAC_WAIT = 600          # segundos que la consola espera a que un FLAC quede listo
 IMAGE_EXT = (".jpg", ".jpeg", ".png")
 FOLDER_COVERS = ("cover", "folder", "front", "album", "albumart", "albumartsmall", "portada")
@@ -420,7 +423,7 @@ class Share:
             self.server.server_close()
             self.server = None
 
-    def publish(self, songs, background=False):
+    def publish(self, songs, background=False, find_lyrics=False):
         items, used = [], set()
         for s in songs:
             path = s["path"]
@@ -438,7 +441,7 @@ class Share:
             with COVERS_LOCK:
                 cover = COVERS.get(s.get("cover") or "")
             item = {"id": len(items), "name": name, "path": path, "sent": 0, "state": "pending",
-                    "title": s.get("title", ""), "album": s.get("album", "")}
+                    "title": s.get("title", ""), "album": s.get("album", ""), "meta": dict(s)}
             if playlist:
                 # Se copia tal cual a sdmc:/3ds/sound3ds/playlists/
                 item.update(tag=b"", start=0, end=os.path.getsize(path))
@@ -452,6 +455,21 @@ class Share:
                 item.update(tag=tag, start=start, end=end)
             item["size"] = len(item["tag"]) + item["end"] - item["start"]
             items.append(item)
+        # Letras: después de las canciones. Una versión anterior de Sound3DS las ignora
+        texts, stems = [], set()
+        for it in list(items):
+            stem = os.path.splitext(it["name"])[0]
+            if it["name"].lower().endswith(PLAYLIST_EXT) or stem.lower() in stems:
+                continue
+            mine = lyrics.own(it["path"])
+            if not mine and not find_lyrics:
+                continue
+            stems.add(stem.lower())
+            ly = {"id": len(items), "name": stem + lyrics.LRC_EXT, "path": it["path"], "sent": 0, "state": "pending",
+                  "title": it["title"], "album": it["album"], "lyrics": True, "tag": b"", "start": 0, "end": 0, "size": 0,
+                  "ready": threading.Event(), "mine": mine, "song": it["meta"]}
+            items.append(ly)
+            texts.append(ly)
         # Versiones para el segundo plano: al final, cuando la consola ya tiene las canciones
         if background and bg_prep.can_convert():
             for it in [i for i in items if i["name"].lower().endswith(bg_prep.SOURCE_EXT)]:
@@ -465,10 +483,27 @@ class Share:
         with self.lock:
             self.items = items
             self.list_reads = 0
-        flacs = [it for it in items if "ready" in it]
+        if texts:
+            threading.Thread(target=self._prepare_lyrics, args=(texts, find_lyrics), daemon=True).start()
+        flacs = [it for it in items if "ready" in it and not it.get("lyrics")]
         if flacs:
             threading.Thread(target=self._prepare_flacs, args=(flacs,), daemon=True).start()
         return items
+
+    def _prepare_lyrics(self, texts, online):
+        def one(it):
+            # Si mientras tanto se generó otro QR, no seguir consultando
+            if it in self.items:
+                try:
+                    it["tag"] = lyrics.resolve(it["path"], it["song"], it["mine"], online) or b""
+                except Exception as e:
+                    print(f"No se pudo preparar la letra de {it['name']}: {e}", flush=True)
+            it["size"] = len(it["tag"])
+            if not it["tag"]:
+                it["state"] = "none"
+            it["ready"].set()
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(one, texts))
 
     def _prepare_flacs(self, flacs):
         # De a uno, en el orden en que la consola los descarga
@@ -534,6 +569,12 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         if item.get("light"):
             self._send_light(item)
+            return
+        if item.get("lyrics"):
+            if not item["ready"].wait(LYRICS_WAIT) or not item["tag"]:
+                self.send_error(404)   # sin letra: la consola sigue con la próxima
+                return
+            self._send_item(item, item["path"], "text/plain; charset=utf-8")
             return
         if "ready" in item:
             item["state"] = "preparing"
@@ -669,7 +710,7 @@ class UIHandler(BaseHTTPRequestHandler):
             App.bye_at = 0
             with SHARE.lock:
                 items = [{"id": it["id"], "name": it["name"], "size": it["size"], "sent": it["sent"],
-                          "state": it["state"], "light": it.get("light", False)} for it in SHARE.items]
+                          "state": it["state"], "light": it.get("light", False), "lyrics": it.get("lyrics", False)} for it in SHARE.items]
                 reads = SHARE.list_reads
             self._json({"on": SHARE.on, "ip": SHARE.ip, "ips": lan_ips(), "port": SHARE.port,
                         "url": SHARE.url(), "error": SHARE.error, "items": items, "list_reads": reads,
@@ -716,11 +757,11 @@ class UIHandler(BaseHTTPRequestHandler):
             self._json({"on": SHARE.on, "port": SHARE.port, "error": SHARE.error})
         elif u.path == "/api/share":
             data = json.loads(self._body() or b"{}")
-            items = SHARE.publish(data.get("songs", []), bool(data.get("background")))
+            items = SHARE.publish(data.get("songs", []), bool(data.get("background")), bool(data.get("lyrics")))
             if not SHARE.start():
                 self._json({"error": "port"}, 500)
                 return
-            self._json({"url": SHARE.url(), "svg": qr_svg(SHARE.url()), "count": sum(not i.get("light") for i in items),
+            self._json({"url": SHARE.url(), "svg": qr_svg(SHARE.url()), "count": sum(not i.get("light") and not i.get("lyrics") for i in items),
                         "bytes": sum(i["size"] for i in items)})
         elif u.path == "/api/preload":
             paths, App.preload = App.preload, []
