@@ -9,7 +9,8 @@
 # compatible la interfaz se abre en el navegador predeterminado.
 set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-podman run --rm --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/tobix/pywine:3.8 bash -c '
+rm -f "$DIR/dist/windows7/Sound3DS-Share-Win7.exe"   # que un fallo no deje pasar el anterior
+podman run --rm --network host --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/tobix/pywine:3.8 bash -c '
   set -e
   wine python -m pip install -q \
     pyinstaller==5.13.2 pefile==2023.2.7 pywin32-ctypes==0.2.3 altgraph setuptools \

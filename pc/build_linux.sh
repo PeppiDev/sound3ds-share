@@ -4,7 +4,8 @@
 # Arch, Mint, openSUSE, Debian 11+...). Solo requiere un navegador instalado.
 set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-podman run --rm --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/library/python:3.11-slim-bullseye bash -c '
+rm -f "$DIR/dist/linux/Sound3DS-Share"   # que un fallo no deje pasar el anterior
+podman run --rm --network host --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/library/python:3.11-slim-bullseye bash -c '
   set -e
   apt-get update -qq && apt-get install -y -qq binutils >/dev/null
   pip install -q --root-user-action=ignore pyinstaller -r requirements.txt

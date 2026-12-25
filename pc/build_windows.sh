@@ -3,7 +3,8 @@
 # Abre la interfaz en Edge (viene con Windows) como ventana de app.
 set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-podman run --rm --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/tobix/pywine:3.11 bash -c '
+rm -f "$DIR/dist/windows/Sound3DS-Share.exe"   # que un fallo no deje pasar el anterior
+podman run --rm --network host --security-opt label=disable -v "$DIR:/src:Z" -w /src docker.io/tobix/pywine:3.11 bash -c '
   set -e
   # NumPy 2 llama a ucrtbase.crealf, que el Wine de la imagen no tiene: la 1.26 basta
   wine python -m pip install -q pyinstaller -r requirements.txt "numpy<2" 2>/dev/null

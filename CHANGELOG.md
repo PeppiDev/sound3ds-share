@@ -1,6 +1,6 @@
 # Historial de cambios
 
-## [1.3.0] - en desarrollo
+## [1.3.0] - 2026-12-25
 
 ### Sound3DS Share (PC)
 - **Letras**: con cada canción se envía su letra como `.lrc`, si tiene una junto al archivo o guardada en sus etiquetas (antes se perdía al enviar). La casilla **Buscar las letras en internet** (desmarcada) busca en [LRCLIB](https://lrclib.net) las que falten o no tengan tiempos; envía a ese sitio el título, el artista, el álbum y la duración. Sirve también para canciones que ya están en la consola. Necesita Sound3DS 1.0.0; las versiones anteriores las ignoran.
