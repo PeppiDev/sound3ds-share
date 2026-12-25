@@ -89,6 +89,12 @@ EOF
 5. **En la consola**, abre **Sound3DS → Configuración → Recibir desde el PC** (o la app Sound3DS QR) y apunta la cámara de afuera al QR, a unos 20 cm.
 6. La consola descarga las canciones y el PC muestra el avance de cada una. Al terminar, ábrelas en **Sound3DS > Local**.
 
+**Letras** (requiere Sound3DS 1.0.0): si una canción tiene un archivo `.lrc` al lado o la letra guardada en sus etiquetas, siempre se envía con ella, sin internet. Para encontrar las que falten, marca **Buscar las letras en internet (LRCLIB)** antes de generar el QR; viene desmarcada, y envía a [lrclib.net](https://lrclib.net) el título, el artista, el álbum y la duración de cada canción. En la consola se abren con el botón del micrófono, en Local.
+
+**Modo segundo plano** (requiere Sound3DS 1.0.0): para escuchar tus canciones dentro de los juegos, marca **Preparar también para el modo segundo plano** antes de generar el QR. Share envía además una versión liviana de cada MP3 y FLAC (unos 2,6 MB por minuto en la SD), así la consola no tiene que convertirlas, que tarda mucho más. Los `.aac` se convierten en la consola. Al terminar, actívalo en **Sound3DS → Configuración → Reproducción → Segundo plano**; necesita dos opciones de Luma3DS, explicadas en la [guía de Sound3DS](https://github.com/PeppiDev/sound3ds/blob/main/README.es.md#modo-segundo-plano-beta).
+
+Para canciones que ya están en la consola, envíalas otra vez con la opción marcada: solo se baja lo que falte.
+
 **Radios por internet**: también puedes enviar playlists `.m3u` con direcciones de streams (por ejemplo el `https://.../radio.mp3` de una emisora). Aparecen en el álbum **Radios**; la consola las guarda en `sdmc:/3ds/sound3ds/playlists/` y aparecen en Local al instante (requiere Sound3DS 0.9.0). Las playlists que solo apuntan a canciones de tu PC se saltan, porque esas rutas no existen en la consola.
 
 <p align="center">

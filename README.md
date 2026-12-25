@@ -89,6 +89,12 @@ EOF
 5. **On the console**, open **Sound3DS → Settings → Receive from PC** (or the Sound3DS QR app) and point the outer camera at the QR code, about 20 cm (8 in) away.
 6. The console downloads the songs and the PC shows the progress of each one. When it's done, open them in **Sound3DS > Local**.
 
+**Lyrics** (needs Sound3DS 1.0.0): if a song has a `.lrc` file next to it or lyrics saved in its tags, they're always sent along, without internet. To find the missing ones, check **Look up lyrics online (LRCLIB)** before generating the QR code; it's off by default, and it sends each song's title, artist, album and length to [lrclib.net](https://lrclib.net). On the console, open them with the microphone button in Local.
+
+**Background mode** (needs Sound3DS 1.0.0): to listen to your songs inside your games, check **Also prepare for background mode** before generating the QR code. Share also sends a light version of each MP3 and FLAC (about 2.6 MB per minute on the SD card), so the console doesn't have to convert them, which takes much longer. `.aac` files are converted on the console. When it's done, turn it on in **Sound3DS → Settings → Playback → Background mode**; it needs two Luma3DS options, explained in the [Sound3DS guide](https://github.com/PeppiDev/sound3ds#background-mode-beta).
+
+For songs that are already on the console, send them again with the option checked: only what's missing is downloaded.
+
 **Internet radio**: you can also send `.m3u` playlists with stream addresses (for example a station's `https://.../radio.mp3`). They show up in the **Radios** album; the console saves them to `sdmc:/3ds/sound3ds/playlists/` and they appear in Local right away (needs Sound3DS 0.9.0). Playlists that only point to songs on your PC are skipped, since those paths don't exist on the console.
 
 <p align="center">
