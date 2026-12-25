@@ -21,11 +21,13 @@ import os
 import re
 import shutil
 import socket
+import socketserver
 import string
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.parse
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
@@ -37,7 +39,7 @@ from mutagen import File as MutagenFile
 import bg_prep
 import flac_prep
 import lyrics
-from sc_account import ACCOUNT
+from sc_account import ACCOUNT, MACOS, browser_candidates
 from bc_account import BC_ACCOUNT
 from subsonic_link import SERVER
 import qrcode
@@ -151,7 +153,7 @@ def read_meta(path):
     if path.lower().endswith(PLAYLIST_EXT):
         return {
             "path": path, "size": os.path.getsize(path), "ext": os.path.splitext(path)[1].lower(),
-            "title": os.path.splitext(os.path.basename(path))[0], "artist": "", "album": "Radios",
+            "title": unicodedata.normalize("NFC", os.path.splitext(os.path.basename(path))[0]), "artist": "", "album": "Radios",
             "album_artist": "", "track": 0, "cover": None, "cover_src": "", "playlist": True,
         }
     title = artist = album = album_artist = ""
@@ -194,7 +196,7 @@ def read_meta(path):
             cover_src = "embedded" if cover else ""
 
     # Lo que falte sale del nombre del archivo: "01. Artista - Título.mp3"
-    stem = os.path.splitext(os.path.basename(path))[0]
+    stem = unicodedata.normalize("NFC", os.path.splitext(os.path.basename(path))[0])
     if not track:
         track = _num(stem)
     clean = re.sub(r"^\s*\d+\s*[.\-_)]*\s*", "", stem) or stem
@@ -258,6 +260,7 @@ def audio_range(path):
 
 
 def safe_name(s, limit=90):
+    s = unicodedata.normalize("NFC", s)   # macOS puede separar la tilde de su letra
     s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")
     # La consola corta los nombres a 120 bytes: con letras japonesas o tildes son menos letras
     s = s[:limit].encode()[:105].decode(errors="ignore")
@@ -301,12 +304,13 @@ def places():
     else:
         out.append({"id": "root", "path": "/"})
         # Discos montados: /media/<usuario>/<disco>, /run/media/<usuario>/<disco>, /mnt/<disco>
+        # (macOS: /Volumes/<disco>, donde el del sistema es un enlace a /)
         user = os.path.basename(home)
-        for base in (f"/media/{user}", f"/run/media/{user}", "/mnt"):
+        for base in ("/Volumes",) if MACOS else (f"/media/{user}", f"/run/media/{user}", "/mnt"):
             try:
                 for n in sorted(os.listdir(base)):
                     p = os.path.join(base, n)
-                    if os.path.isdir(p) and not n.startswith("."):
+                    if os.path.isdir(p) and not n.startswith(".") and os.path.realpath(p) != "/":
                         out.append({"id": "drive", "path": p, "label": n})
             except OSError:
                 pass
@@ -381,6 +385,15 @@ def lan_ips():
     return ips or ["127.0.0.1"]
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # Sin buscar el nombre del equipo como hace HTTPServer: en macOS puede tardar muchos segundos
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Share:
     def __init__(self):
         self.lock = threading.Lock()
@@ -406,7 +419,7 @@ class Share:
         self.error = ""
         for port in range(SHARE_PORT, SHARE_PORT + 10):
             try:
-                srv = ThreadingHTTPServer(("0.0.0.0", port), ConsoleHandler)
+                srv = Server(("0.0.0.0", port), ConsoleHandler)
             except OSError:
                 continue
             srv.daemon_threads = True
@@ -803,32 +816,17 @@ class UIHandler(BaseHTTPRequestHandler):
 
 def open_window(url):
     """Abre la interfaz como ventana de app si hay un navegador Chromium; si no, en el predeterminado."""
-    candidates = []
-    if os.name == "nt":
-        for env in ("PROGRAMW6432", "PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
-            base = os.environ.get(env)
-            if base:
-                candidates += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
-                               os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"),
-                               os.path.join(base, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")]
-    else:
-        for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
-                     "brave-browser", "brave", "microsoft-edge", "microsoft-edge-stable", "vivaldi"):
-            p = shutil.which(name)
-            if p:
-                candidates.append(p)
-    for exe in candidates:
-        if os.path.isfile(exe):
-            try:
-                kw = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-                if os.name == "nt":
-                    kw["creationflags"] = 0x00000008  # DETACHED_PROCESS
-                else:
-                    kw["start_new_session"] = True
-                subprocess.Popen([exe, f"--app={url}", "--window-size=1240,820"], **kw)
-                return
-            except OSError:
-                continue
+    for exe in browser_candidates():
+        try:
+            kw = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+            if os.name == "nt":
+                kw["creationflags"] = 0x00000008  # DETACHED_PROCESS
+            else:
+                kw["start_new_session"] = True
+            subprocess.Popen([exe, f"--app={url}", "--window-size=1240,820"], **kw)
+            return
+        except OSError:
+            continue
     webbrowser.open(url)
 
 
@@ -846,7 +844,7 @@ def main():
     if already_running(UI_PORT):
         open_window(url)   # ya hay una abierta: solo mostrar la ventana
         return
-    ui = ThreadingHTTPServer(("127.0.0.1", UI_PORT), UIHandler)
+    ui = Server(("127.0.0.1", UI_PORT), UIHandler)
     ui.daemon_threads = True
     threading.Thread(target=ui.serve_forever, daemon=True).start()
     if "--no-window" not in sys.argv:

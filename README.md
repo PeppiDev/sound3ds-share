@@ -47,8 +47,18 @@ Download the executable for your system from [Releases](https://github.com/Peppi
 | **Windows 10 / 11** | `Sound3DS-Share.exe` | Double-click it. The first time, Windows asks about the firewall: check **Private networks** and click **Allow access**, otherwise the console won't be able to connect. If SmartScreen shows up ("Windows protected your PC"), click **More info → Run anyway**. |
 | **Windows 7 SP1** | `Sound3DS-Share-Win7.exe` | Same as above, built with Python 3.8 (32-bit, works on 32 and 64-bit Windows). Needs Windows 7 SP1 with the Universal C Runtime update (KB2999226). Windows 7 has no Edge: **Connect SoundCloud** needs Chrome 109 (the last version for Windows 7); without it the interface opens in your default browser. |
 | **Linux** | `Sound3DS-Share` | Make it executable (`chmod +x Sound3DS-Share` or Properties → Permissions → "Allow executing") and open it. Works on almost any recent distro: Ubuntu 20.04+, Debian 11+, Fedora, Arch, Mint, openSUSE, Pop!_OS... |
+| **macOS** (experimental) | Source code | No executable yet, see [macOS](#macos) below. |
 
-Nothing else to install. The interface opens as its own window if you have Edge, Chrome, Chromium or Brave (Windows always ships Edge); otherwise it opens in your default browser.
+Nothing else to install on Windows or Linux. The interface opens as its own window if you have Edge, Chrome, Chromium or Brave (Windows always ships Edge); otherwise it opens in your default browser.
+
+#### macOS
+Runs from the source code, on Apple Silicon and Intel. **Experimental**: it hasn't been tested on a real Mac yet, so reports are welcome.
+
+1. Download the [source code](https://github.com/PeppiDev/sound3ds-share/archive/refs/heads/main.zip) and unzip it.
+2. Open **Terminal**, type `bash ` (with the space), drag the file `pc/run_mac.sh` onto the window and press Enter. If macOS offers to install the command line developer tools, accept and run it again.
+3. The first time it takes a moment to set itself up. If macOS asks, allow access to your folders and incoming connections, otherwise the console won't be able to connect.
+
+**Connect SoundCloud** and **Connect Bandcamp** need Chrome, Edge, Brave, Chromium or Vivaldi in Applications; Safari can't be used for signing in.
 
 <details>
 <summary>Linux: add it to your application menu (optional)</summary>

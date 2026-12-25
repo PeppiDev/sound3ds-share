@@ -47,8 +47,18 @@ Baja el ejecutable de tu sistema desde [Releases](https://github.com/PeppiDev/so
 | **Windows 10 / 11** | `Sound3DS-Share.exe` | Doble clic. La primera vez Windows pregunta por el firewall: marca **Redes privadas** y toca **Permitir**, si no la consola no podrá conectarse. Si aparece SmartScreen ("Windows protegió su PC"), toca **Más información → Ejecutar de todas formas**. |
 | **Windows 7 SP1** | `Sound3DS-Share-Win7.exe` | Igual que el anterior, compilado con Python 3.8 (32 bits, sirve en Windows de 32 y de 64 bits). Necesita Windows 7 SP1 con la actualización del Universal C Runtime (KB2999226). Windows 7 no trae Edge: **Conectar SoundCloud** necesita Chrome 109 (la última versión para Windows 7); sin él la interfaz se abre en tu navegador predeterminado. |
 | **Linux** | `Sound3DS-Share` | Dale permiso de ejecución (`chmod +x Sound3DS-Share` o Propiedades → Permisos → "Permitir ejecutar") y ábrelo. Funciona en casi cualquier distro de los últimos años: Ubuntu 20.04+, Debian 11+, Fedora, Arch, Mint, openSUSE, Pop!_OS... |
+| **macOS** (experimental) | Código fuente | Todavía sin ejecutable, mira [macOS](#macos) más abajo. |
 
-No hay que instalar nada más. La interfaz se abre como ventana propia si tienes Edge, Chrome, Chromium o Brave (Windows siempre trae Edge); si no, se abre en tu navegador predeterminado.
+En Windows y Linux no hay que instalar nada más. La interfaz se abre como ventana propia si tienes Edge, Chrome, Chromium o Brave (Windows siempre trae Edge); si no, se abre en tu navegador predeterminado.
+
+#### macOS
+Se ejecuta desde el código fuente, en Apple Silicon e Intel. **Experimental**: aún no se ha probado en un Mac real, así que cualquier reporte ayuda.
+
+1. Baja el [código fuente](https://github.com/PeppiDev/sound3ds-share/archive/refs/heads/main.zip) y descomprímelo.
+2. Abre **Terminal**, escribe `bash ` (con el espacio), arrastra el archivo `pc/run_mac.sh` a la ventana y pulsa Enter. Si macOS ofrece instalar las herramientas de desarrollo de línea de comandos, acepta y vuelve a ejecutarlo.
+3. La primera vez tarda un poco en prepararse. Si macOS lo pregunta, permite el acceso a tus carpetas y las conexiones entrantes; si no, la consola no podrá conectarse.
+
+**Conectar SoundCloud** y **Conectar Bandcamp** necesitan Chrome, Edge, Brave, Chromium o Vivaldi en Aplicaciones; Safari no sirve para iniciar sesión.
 
 <details>
 <summary>Linux: agregarla al menú de aplicaciones (opcional)</summary>

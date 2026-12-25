@@ -7,5 +7,6 @@
 # PC
 pc/build/
 pc/dist/
+pc/.venv/
 __pycache__/
 *.pyc

@@ -17,6 +17,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -36,8 +37,20 @@ UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/130.0.0.0 Safari/537.36")
 
 
+MACOS = sys.platform == "darwin"
+# Navegadores de macOS: están dentro de su .app, no en el PATH
+MAC_BROWSERS = ("Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium", "Vivaldi")
+MAC_APP_DIRS = ("/Applications", "~/Applications")
+
+
 def browser_candidates():
+    """Navegadores basados en Chromium instalados, en orden de preferencia."""
     out = []
+    if MACOS:
+        for base in MAC_APP_DIRS:
+            for name in MAC_BROWSERS:
+                out.append(os.path.join(os.path.expanduser(base), name + ".app", "Contents", "MacOS", name))
+        return [p for p in out if os.path.isfile(p)]
     if os.name == "nt":
         for env in ("PROGRAMW6432", "PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
             base = os.environ.get(env)
@@ -224,7 +237,20 @@ def api_me(token):
 
 
 def _kill_by_profile(profile):
-    """Linux: cierra los procesos del navegador que usan ese perfil (por si el lanzador no lo hizo)."""
+    """Cierra los procesos del navegador que usan ese perfil (por si el lanzador no lo hizo)."""
+    if MACOS:   # no tiene /proc
+        try:
+            out = subprocess.run(["/bin/ps", "-axww", "-o", "pid=,command="], capture_output=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return
+        for line in out.decode("utf-8", "replace").splitlines():
+            pid, _, cmd = line.strip().partition(" ")
+            if pid.isdigit() and profile in cmd:
+                try:
+                    os.kill(int(pid), 15)
+                except OSError:
+                    pass
+        return
     if os.name == "nt" or not os.path.isdir("/proc"):
         return
     for pid in os.listdir("/proc"):
@@ -303,10 +329,12 @@ class Account:
                 kw["creationflags"] = 0x00000200   # CREATE_NEW_PROCESS_GROUP
             else:
                 kw["start_new_session"] = True
+            # macOS: sin esto el perfil temporal puede pedir permiso para usar el llavero
+            extra = ["--use-mock-keychain"] if MACOS else []
             try:
                 self.proc = subprocess.Popen([browser, f"--user-data-dir={self.profile}",
                                               f"--remote-debugging-port={port}", "--no-first-run",
-                                              "--no-default-browser-check", "--window-size=1000,800",
+                                              "--no-default-browser-check", "--window-size=1000,800", *extra,
                                               self.SIGNIN_URL], **kw)
             except OSError:
                 self.state, self.error = "error", "no_browser"
@@ -335,6 +363,7 @@ class Account:
             deadline = time.time() + LOGIN_TIMEOUT
             token = refresh = None
             seen_token_at = 0.0
+            had_page, no_page = False, 0
             while time.time() < deadline and not self.cancel_ev.is_set():
                 cookies = cdp.call("Storage.getCookies").get("cookies", [])
                 token, refresh = self.pick_cookies(cookies)
@@ -343,6 +372,16 @@ class Account:
                 # Con los dos, o con el token y unos segundos sin que llegue el de renovación
                 if token and (refresh or time.time() - seen_token_at > 6):
                     break
+                if MACOS:
+                    # Ahí el navegador sigue abierto sin ventanas: cerrar la ventana es cancelar
+                    targets = cdp.call("Target.getTargets").get("targetInfos", [])
+                    if any(t.get("type") == "page" for t in targets):
+                        had_page, no_page = True, 0
+                    elif had_page:
+                        no_page += 1
+                        if no_page >= 2:
+                            self._fail("closed")
+                            return
                 time.sleep(2)
             if self.cancel_ev.is_set():
                 return
