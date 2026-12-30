@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## [1.4.0] - 2026-12-30
+
+### Sound3DS Share (PC)
+- **Preparar biblioteca**: con la tarjeta SD de la consola en el PC, al abrirla en el explorador aparece un botón que lee toda la música y deja lista la biblioteca de Local. La consola la muestra apenas se abre, sin leer las canciones una por una. No cambia ni mueve ninguna canción. Necesita Sound3DS 1.1.0; las versiones anteriores la ignoran y leen la música como siempre.
+
 ## [1.3.0] - 2026-12-25
 
 ### Sound3DS Share (PC)

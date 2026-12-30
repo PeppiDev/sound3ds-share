@@ -38,6 +38,7 @@ from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK
 from mutagen import File as MutagenFile
 import bg_prep
 import flac_prep
+import library_index
 import lyrics
 from sc_account import ACCOUNT, MACOS, browser_candidates
 from bc_account import BC_ACCOUNT
@@ -52,7 +53,7 @@ except ImportError:  # sin Pillow las carátulas se envían tal cual
     HAVE_PIL = False
 
 APP_NAME = "Sound3DS Share"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 UI_PORT = 8764
 SHARE_PORT = 8765
 AUDIO_EXT = (".mp3", ".aac", ".flac")
@@ -337,7 +338,8 @@ def list_dir(path):
         return {"path": path, "parent": os.path.dirname(path), "entries": [], "error": str(ex)}
     entries.sort(key=lambda e: (e["type"] != "dir", e["name"].lower()))
     parent = os.path.dirname(path)
-    return {"path": path, "parent": parent if parent != path else None, "sep": os.sep, "entries": entries}
+    return {"path": path, "parent": parent if parent != path else None, "sep": os.sep, "entries": entries,
+            "card": library_index.find_card(path)}
 
 
 def expand(paths):
@@ -651,6 +653,7 @@ class App:
     seen_ui = False
     bye_at = 0.0
     quit = threading.Event()
+    library = library_index.Job()
 
 
 def qr_svg(text):
@@ -703,6 +706,8 @@ class UIHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif u.path == "/api/places":
             self._json({"places": places(), "home": os.path.expanduser("~"), "os": os.name})
+        elif u.path == "/api/library/state":
+            self._json(App.library.status())
         elif u.path == "/api/list":
             self._json(list_dir(q.get("path", [""])[0]))
         elif u.path.startswith("/api/cover/"):
@@ -761,6 +766,16 @@ class UIHandler(BaseHTTPRequestHandler):
         elif u.path == "/api/cover":
             cid = add_cover(self._body())
             self._json({"cover": cid} if cid else {"error": "image"}, 200 if cid else 400)
+        elif u.path == "/api/library/start":
+            root = json.loads(self._body() or b"{}").get("path", "")
+            if not root or not library_index.is_card(root):
+                self.send_error(400)
+                return
+            App.library.start(root)
+            self._json(App.library.status())
+        elif u.path == "/api/library/cancel":
+            App.library.cancel()
+            self._json(App.library.status())
         elif u.path == "/api/service":
             data = json.loads(self._body() or b"{}")
             if data.get("ip"):

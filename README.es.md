@@ -95,6 +95,8 @@ EOF
 
 Para canciones que ya están en la consola, envíalas otra vez con la opción marcada: solo se baja lo que falte.
 
+**Bibliotecas grandes** (requiere Sound3DS 1.1.0): si copias la música directo a la tarjeta SD, ábrela en el explorador de Share y toca **Preparar biblioteca**. El PC lee todas las canciones y deja la lista hecha, así la consola no tiene que leerlas una por una. Tus canciones no se modifican. Hazlo de nuevo cuando agregues más música, y expulsa la tarjeta antes de sacarla.
+
 **Radios por internet**: también puedes enviar playlists `.m3u` con direcciones de streams (por ejemplo el `https://.../radio.mp3` de una emisora). Aparecen en el álbum **Radios**; la consola las guarda en `sdmc:/3ds/sound3ds/playlists/` y aparecen en Local al instante (requiere Sound3DS 0.9.0). Las playlists que solo apuntan a canciones de tu PC se saltan, porque esas rutas no existen en la consola.
 
 <p align="center">

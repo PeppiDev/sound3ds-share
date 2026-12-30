@@ -95,6 +95,8 @@ EOF
 
 For songs that are already on the console, send them again with the option checked: only what's missing is downloaded.
 
+**Big libraries** (needs Sound3DS 1.1.0): if you copy your music straight to the SD card, open the card in Share's file browser and click **Prepare library**. The PC reads every song and leaves the list ready, so the console doesn't have to read them one by one. Your songs aren't changed. Do it again whenever you add more music, and eject the card before removing it.
+
 **Internet radio**: you can also send `.m3u` playlists with stream addresses (for example a station's `https://.../radio.mp3`). They show up in the **Radios** album; the console saves them to `sdmc:/3ds/sound3ds/playlists/` and they appear in Local right away (needs Sound3DS 0.9.0). Playlists that only point to songs on your PC are skipped, since those paths don't exist on the console.
 
 <p align="center">
